@@ -46,6 +46,10 @@ Ergebnis (angemeldet, falsches Passwort, falsche WLAN-Daten, Rover belegt …).
 **Passwort ändern:** Einstellungen → Geräte & Dienste → Appbot Riley → **Konfigurieren** → „Neues Rover-Passwort“.
 Der Rover muss dabei verbunden sein. Das neue Passwort gilt danach auch in der App.
 
+**Einfacher mit dem Helfer (ohne Wireshark):** `tools/finde_kennung.py` auf dem PC als Administrator
+starten, während Handy und Rover über den Windows-Hotspot des PCs laufen. Dann die Riley-App öffnen und
+verbinden – das Skript zeigt die 24-stellige Kennung zum Einfügen an und beendet sich. Es sendet nichts.
+
 **Geräte-Kennung mitschneiden:** Handy und PC ins gleiche Netz, z. B. über einen Windows-Hotspot, und mit
 Wireshark den Verkehr zum Rover (`udp.port == 12321`) aufzeichnen, während die App verbindet. Von einem Paket
 die ersten 12 Byte als Hex kopieren. **Kennung, Passwort und WLAN-Daten sind geheim** – nicht ins Netz stellen.
