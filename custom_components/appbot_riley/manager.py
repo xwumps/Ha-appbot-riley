@@ -1,0 +1,185 @@
+"""Verbindung zum Rover: findet ihn an der MAC, haelt die Verbindung, sammelt Bild/Ton/Status.
+
+Laeuft in einem eigenen Thread (das Rover-Protokoll ist blockierend). Neue Bilder und Ton werden
+thread-sicher an die Home-Assistant-Eventschleife gemeldet.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+import time
+
+from . import rover
+from .videodec import FrameAssembler
+
+_LOGGER = logging.getLogger(__name__)
+AUDIO_KEEP = 64000  # Bytes Ton-Puffer (4 s bei 8000 Hz)
+
+
+class RoverManager:
+    def __init__(self, loop: asyncio.AbstractEventLoop, mac: str, host: str | None, login: bytes):
+        self.loop = loop
+        self.mac = mac
+        self.host = host or None
+        self.login = login
+        self.rover: rover.Rover | None = None
+        self.ip: str | None = None
+        self.asm = FrameAssembler()
+        # Bild
+        self.jpg: bytes | None = None
+        self.n = 0
+        self.frame_events: set[asyncio.Event] = set()
+        self._fps_n0, self._fps_t0, self.fps = 0, time.time(), 0.0
+        # Ton vom Rover (PCM16 LE mono 8000 Hz)
+        self.audio = bytearray()
+        self.audio_seq = 0
+        self.audio_lock = threading.Lock()
+        self.audio_events: set[asyncio.Event] = set()
+        # Einstellungen, die eine neue Verbindung uebernimmt
+        self.quality = 0
+        self.alert = False
+        self.light = False
+        self.listen = False
+        # Totmann fuer Fahrbefehle aus der Oberflaeche
+        self.drive_until = 0.0
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.listeners: list = []   # Callbacks bei Statusaenderung (Entitaeten)
+
+    # ---------- Lebenszyklus ----------
+    def start(self):
+        self._thread = threading.Thread(target=self._loop, name="appbot_riley", daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        r = self.rover
+        if r is not None:
+            try:
+                r.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if self._thread:
+            self._thread.join(timeout=3)
+
+    @property
+    def connected(self) -> bool:
+        r = self.rover
+        return r is not None and bool(r.last_rx) and time.monotonic() - r.last_rx < 3
+
+    # ---------- Thread ----------
+    def _loop(self):
+        while not self._stop.is_set():
+            try:
+                ip = self.host or rover.find_rover(self.mac, verbose=False)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Rover nicht gefunden: %s", err)
+                self._stop.wait(10)
+                continue
+            r = rover.Rover(ip, self.login)
+            r.on_packet = self._on_packet
+            r.on_audio = self._on_audio
+            r.quality = self.quality
+            r.light = self.light
+            r.listen = self.listen
+            self.rover, self.ip = r, ip
+            ok = r.connect()
+            _LOGGER.info("Rover %s verbunden: %s", ip, ok)
+            self._notify_listeners()
+            t0 = time.monotonic()
+            while not self._stop.is_set():
+                self._stop.wait(0.1)
+                if self.drive_until and time.monotonic() > self.drive_until:
+                    r.stop()                      # Totmann: Oberflaeche sendet nicht mehr
+                    self.drive_until = 0.0
+                if time.monotonic() - (r.last_rx or t0) > 6:
+                    _LOGGER.info("Rover-Verbindung verloren, neuer Versuch")
+                    break
+            try:
+                r.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self.rover = None
+            self._notify_listeners()
+
+    def _on_packet(self, d: bytes):
+        j = self.asm.feed(d)
+        if j:
+            self.jpg = j
+            self.n += 1
+            now = time.time()
+            if now - self._fps_t0 >= 2:
+                self.fps = (self.n - self._fps_n0) / (now - self._fps_t0)
+                self._fps_n0, self._fps_t0 = self.n, now
+            self.loop.call_soon_threadsafe(self._wake, self.frame_events)
+
+    def _on_audio(self, pcm: bytes):
+        with self.audio_lock:
+            self.audio += pcm
+            if len(self.audio) > AUDIO_KEEP:
+                del self.audio[: len(self.audio) - AUDIO_KEEP]
+            self.audio_seq += len(pcm)
+        self.loop.call_soon_threadsafe(self._wake, self.audio_events)
+
+    @staticmethod
+    def _wake(events):
+        for ev in list(events):
+            ev.set()
+
+    def _notify_listeners(self):
+        for cb in list(self.listeners):
+            self.loop.call_soon_threadsafe(cb)
+
+    # ---------- Status / Befehle ----------
+    def status(self) -> dict:
+        s = self.asm.status or {}
+        r = self.rover
+        mv = s.get("mv")
+        return {
+            "connected": self.connected, "ip": self.ip, "fps": round(self.fps, 1),
+            "battery_mv": mv, "battery_pct": rover.battery_percent(mv) if mv else None,
+            "charging": s.get("charging"), "dock": s.get("dock"),
+            "dock_text": rover.DOCK_STATES.get(s.get("dock"), s.get("dock")), "raw": s.get("raw"),
+            "light": self.light, "listen": bool(r and r.listen), "talk": bool(r and r.talking),
+            "alert": self.alert, "quality": self.quality,
+        }
+
+    def command(self, c: str, q: dict) -> dict:
+        r = self.rover
+        # Einstellungen auch ohne Verbindung merken
+        if c == "quality":
+            self.quality = max(0, min(2, int(q.get("q", 0))))
+            if r: r.quality = self.quality
+            self._notify_listeners(); return {"ok": True}
+        if c == "light":
+            self.light = bool(q.get("on", not self.light))
+            if r: r.set_light(self.light)
+            self._notify_listeners(); return {"ok": True}
+        if r is None:
+            return {"ok": False, "err": "nicht verbunden"}
+        if c == "drive":
+            r.drive(int(q.get("l", 0)), int(q.get("r", 0)))
+            self.drive_until = time.monotonic() + min(float(q.get("ms", 400)), 1000) / 1000.0
+        elif c == "stop":
+            r.stop(); self.drive_until = 0.0
+        elif c == "head":
+            r.head(q.get("where", "stop"), min(float(q.get("ms", 1000)), 1500) / 1000.0)
+        elif c == "standup": r.standup()
+        elif c == "dock": r.dock()
+        elif c == "undock": r.undock()
+        elif c == "cancel": r.cancel_dock()
+        elif c == "alert":
+            self.alert = bool(q.get("on", not self.alert)); r.set_alert(self.alert)
+        elif c == "listen":
+            self.listen = bool(q.get("on", not r.listen)); r.set_listen(self.listen)
+        elif c == "talk": r.set_talk(bool(q.get("on", False)))
+        else:
+            return {"ok": False, "err": "unbekannter Befehl " + str(c)}
+        self._notify_listeners()
+        return {"ok": True}
+
+    def talk(self, pcm: bytes):
+        r = self.rover
+        if r and r.talking and pcm:
+            r.talk_pcm(pcm)

@@ -1,0 +1,206 @@
+"""Appbot Riley / 7links Sicherheits-Rover (VARRAM) fuer Home Assistant.
+
+- Kamera-Entitaet (MJPEG), Akku/Station als Sensoren, Licht/Alarm als Schalter,
+  Andocken/Abfahren/Aufstehen als Knoepfe, Bildqualitaet als Auswahl.
+- Seitenleiste "Rover": Steuerung wie in der App (2 Joysticks, Ton, Sprechen).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from pathlib import Path
+
+from aiohttp import web
+
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+
+from .const import API, CONF_HOST, CONF_LOGIN, CONF_MAC, DOMAIN, PANEL_URL, PANEL_VERSION, STATIC_URL
+from .manager import RoverManager
+
+_LOGGER = logging.getLogger(__name__)
+PLATFORMS = [Platform.CAMERA, Platform.SENSOR, Platform.BINARY_SENSOR,
+             Platform.SWITCH, Platform.BUTTON, Platform.SELECT]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+def _mgr(hass: HomeAssistant) -> RoverManager | None:
+    return hass.data.get(DOMAIN, {}).get("manager")
+
+
+async def async_setup(hass: HomeAssistant, config) -> bool:
+    hass.data.setdefault(DOMAIN, {})
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "www"), False)]
+    )
+    for view in (StatusView, CmdView, StreamView, SnapshotView, AudioView, TalkView):
+        hass.http.register_view(view(hass))
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    mgr = RoverManager(hass.loop, entry.data[CONF_MAC], entry.data.get(CONF_HOST),
+                       bytes.fromhex(entry.data[CONF_LOGIN]))
+    hass.data[DOMAIN]["manager"] = mgr
+    entry.runtime_data = mgr
+    mgr.start()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL,
+        webcomponent_name="appbot-riley-panel",
+        sidebar_title="Rover",
+        sidebar_icon="mdi:robot-mower",
+        module_url=f"{STATIC_URL}/panel.js?v={PANEL_VERSION}",
+        require_admin=False,
+        config={},
+    )
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    frontend.async_remove_panel(hass, PANEL_URL)
+    mgr: RoverManager = entry.runtime_data
+    await hass.async_add_executor_job(mgr.stop)
+    hass.data[DOMAIN].pop("manager", None)
+    return ok
+
+
+# ----------------------------------------------------------------------------
+# HTTP-Schnittstelle fuer die Seitenleiste (alles mit HA-Anmeldung)
+# ----------------------------------------------------------------------------
+class _Base(HomeAssistantView):
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant):
+        self.hass = hass
+
+
+class StatusView(_Base):
+    url = f"{API}/status"
+    name = "api:appbot_riley:status"
+
+    async def get(self, request):
+        m = _mgr(self.hass)
+        return self.json(m.status() if m else {"connected": False})
+
+
+class CmdView(_Base):
+    url = f"{API}/cmd"
+    name = "api:appbot_riley:cmd"
+
+    async def post(self, request):
+        m = _mgr(self.hass)
+        if m is None:
+            return self.json({"ok": False, "err": "nicht eingerichtet"})
+        try:
+            q = await request.json()
+        except (ValueError, json.JSONDecodeError):
+            q = {}
+        return self.json(m.command(str(q.get("c", "")), q))
+
+
+class TalkView(_Base):
+    url = f"{API}/talk"
+    name = "api:appbot_riley:talk"
+
+    async def post(self, request):
+        m = _mgr(self.hass)
+        body = await request.read()
+        if m:
+            m.talk(body[:8192])
+        return web.Response(text="ok")
+
+
+class SnapshotView(_Base):
+    url = f"{API}/snapshot.jpg"
+    name = "api:appbot_riley:snapshot"
+
+    async def get(self, request):
+        m = _mgr(self.hass)
+        if not m or not m.jpg:
+            return web.Response(status=503, text="noch kein Bild")
+        return web.Response(body=m.jpg, content_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+async def mjpeg_response(mgr: RoverManager, request) -> web.StreamResponse:
+    """MJPEG-Strom, jedes Bild sofort (Trenner direkt nach dem Bild, damit der Browser nicht wartet)."""
+    resp = web.StreamResponse(headers={
+        "Content-Type": "multipart/x-mixed-replace; boundary=frame",
+        "Cache-Control": "no-cache",
+    })
+    await resp.prepare(request)
+    await resp.write(b"--frame\r\n")
+    ev = asyncio.Event()
+    mgr.frame_events.add(ev)
+    n = -1
+    try:
+        while True:
+            ev.clear()
+            if mgr.n == n or mgr.jpg is None:
+                try:
+                    await asyncio.wait_for(ev.wait(), 10)
+                except TimeoutError:
+                    continue
+            j, n = mgr.jpg, mgr.n
+            if j:
+                await resp.write(b"Content-Type: image/jpeg\r\nContent-Length: " + str(len(j)).encode()
+                                 + b"\r\n\r\n" + j + b"\r\n--frame\r\n")
+    except (ConnectionResetError, ConnectionError):
+        pass
+    finally:
+        mgr.frame_events.discard(ev)
+    return resp
+
+
+class StreamView(_Base):
+    url = f"{API}/stream.mjpg"
+    name = "api:appbot_riley:stream"
+
+    async def get(self, request):
+        m = _mgr(self.hass)
+        if m is None:
+            return web.Response(status=503)
+        return await mjpeg_response(m, request)
+
+
+class AudioView(_Base):
+    """Endloser roher PCM-Strom vom Rover-Mikrofon (16 Bit LE, 8000 Hz, mono)."""
+    url = f"{API}/audio"
+    name = "api:appbot_riley:audio"
+
+    async def get(self, request):
+        m = _mgr(self.hass)
+        if m is None:
+            return web.Response(status=503)
+        resp = web.StreamResponse(headers={"Content-Type": "application/octet-stream",
+                                           "Cache-Control": "no-cache"})
+        await resp.prepare(request)
+        ev = asyncio.Event()
+        m.audio_events.add(ev)
+        pos = m.audio_seq
+        try:
+            while True:
+                ev.clear()
+                if m.audio_seq == pos:
+                    try:
+                        await asyncio.wait_for(ev.wait(), 5)
+                    except TimeoutError:
+                        continue
+                with m.audio_lock:
+                    new = m.audio_seq - pos
+                    chunk = bytes(m.audio[-new:]) if 0 < new <= len(m.audio) else b""
+                    pos = m.audio_seq
+                if chunk:
+                    await resp.write(chunk)
+        except (ConnectionResetError, ConnectionError):
+            pass
+        finally:
+            m.audio_events.discard(ev)
+        return resp

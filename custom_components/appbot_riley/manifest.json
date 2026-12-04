@@ -1,0 +1,18 @@
+{
+  "domain": "appbot_riley",
+  "name": "Appbot Riley Rover",
+  "codeowners": [
+    "@xwumps"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "frontend",
+    "panel_custom"
+  ],
+  "documentation": "https://github.com/xwumps/Ha-appbot-riley",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "1.0.0",
+  "issue_tracker": "https://github.com/xwumps/Ha-appbot-riley/issues"
+}

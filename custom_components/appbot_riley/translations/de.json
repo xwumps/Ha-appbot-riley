@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Appbot Riley Rover",
+        "description": "MAC-Adresse des Rovers und sein Login-Paket (Hex, aus einem Mitschnitt der Riley-App). Die IP wird automatisch gefunden, kann aber fest vorgegeben werden.",
+        "data": {"mac": "MAC-Adresse", "login": "Login-Paket (Hex)", "host": "IP-Adresse (optional)"}
+      }
+    },
+    "error": {"invalid_mac": "Ungültige MAC-Adresse", "invalid_login": "Ungültiges Login-Paket"},
+    "abort": {"already_configured": "Dieser Rover ist schon eingerichtet."}
+  }
+}
