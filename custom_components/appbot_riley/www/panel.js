@@ -395,4 +395,4 @@ class AppbotRileyPanel extends HTMLElement {
   }
 }
 
-customElements.define("appbot-riley-panel", AppbotRileyPanel);
+if (!customElements.get("appbot-riley-panel")) customElements.define("appbot-riley-panel", AppbotRileyPanel);
