@@ -61,6 +61,43 @@ button.on small{color:inherit}
 .lockerr{color:var(--bad);font-size:13px;min-height:18px}
 .relock{padding:6px 10px;font-size:13px}
 .relock[hidden]{display:none}
+/* Leisten fuer das Querformat (sonst ausgeblendet) */
+.rail{display:none}
+.rb{width:42px;height:42px;border-radius:50%;padding:0;font-size:19px;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2);flex:none}
+#rq{font-size:12px;font-weight:700;letter-spacing:.02em}
+.rb[hidden]{display:none}
+
+/* ---------- Querformat auf Handy/Tablet: Vollbild-Video, Steuerung darueber (wie in der App) ---------- */
+@media (orientation:landscape) and (max-height:500px), (orientation:landscape) and (pointer:coarse) and (max-height:900px){
+  :host{height:100vh;height:100dvh;overflow:hidden}
+  .top{position:absolute;z-index:6;top:4px;left:58px;right:64px;height:auto;padding:0;border:0;background:none;color:#fff;pointer-events:none}
+  .top>*{pointer-events:auto}
+  .top h1{display:none}
+  .relock{background:rgba(0,0,0,.55);margin-left:auto}
+  .wrap{position:relative;max-width:none;height:100%;padding:0;gap:0}
+  .video{position:absolute;inset:0;max-height:none;aspect-ratio:auto;width:100%;height:100%;border-radius:0;margin:0}
+  .hud{padding:8px 64px 8px 112px}
+  .ctl{position:absolute;inset:0;pointer-events:none}
+  .pad{display:contents}
+  .mid{display:none}
+  .pad .card{position:absolute;bottom:12px;background:none;border:0;padding:0;pointer-events:auto}
+  .pad .card:first-child{left:76px}
+  .pad .card:last-child{right:76px}
+  .lbl,.dockhint{display:none!important}
+  .joy{width:min(150px,42vh);height:min(150px,42vh);background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.4);
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+  .cam{width:62px;height:min(150px,42vh);background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.4)}
+  .joy:before,.joy:after,.cam:before{background:rgba(255,255,255,.2)}
+  .arr{color:rgba(255,255,255,.7)}
+  .knob{background:rgba(255,255,255,.55);border-color:rgba(255,255,255,.9)}
+  .held .knob{background:var(--acc);border-color:var(--acc)}
+  .rail{display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;position:absolute;top:0;bottom:0;
+    width:58px;background:rgba(8,11,16,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:auto;z-index:2}
+  .rail.l{left:0;border-right:1px solid rgba(255,255,255,.08)}
+  .rail.r{right:0;border-left:1px solid rgba(255,255,255,.08)}
+  .lock{inset:0;border-radius:0;pointer-events:auto;z-index:7}
+}
 `;
 
 const HTML = `
@@ -75,6 +112,22 @@ const HTML = `
     </div>
   </div>
   <div class="ctl">
+  <div class="rail l">
+    <button class="rb" data-proxy="light" title="Licht">💡</button>
+    <button class="rb" data-proxy="listen" title="Ton hören">🔊</button>
+    <button class="rb" id="rtalk" title="Halten zum Sprechen">🎤</button>
+    <button class="rb" data-proxy="alert" title="Alarm">🔔</button>
+    <button class="rb" data-proxy="standup" title="Aufstehen">↥</button>
+  </div>
+  <div class="rail r">
+    <button class="rb" id="rfull" title="Vollbild">⛶</button>
+    <button class="rb" data-proxy="snap" title="Foto">📷</button>
+    <button class="rb" id="rq" title="Bildqualität">SD</button>
+    <button class="rb" data-proxy="dockb" title="Zur Station">⚡</button>
+    <button class="rb" data-proxy="undock" title="Abfahren">⇤</button>
+    <button class="rb" data-proxy="cancel" title="Abbrechen">✕</button>
+    <button class="rb" data-proxy="stop" title="Stopp">■</button>
+  </div>
   <div class="pad">
     <div class="card"><div class="lbl">Fahren</div><div class="joy" id="joy"><div class="knob" id="jk"></div></div>
       <div class="dockhint" id="dockhint">Auf der Station: links/rechts dreht die Station</div></div>
@@ -207,6 +260,9 @@ class AppbotRileyPanel extends HTMLElement {
       this.$("listen").classList.toggle("on", !!s.listen);
       this.$("alert").classList.toggle("on", !!s.alert);
       this.shadowRoot.querySelectorAll("[data-q]").forEach(b => b.classList.toggle("on", +b.dataset.q === s.quality));
+      for (const k of ["light", "listen", "alert"])
+        this.shadowRoot.querySelector(`[data-proxy="${k}"]`).classList.toggle("on", !!s[k]);
+      this.$("rq").textContent = ["SD", "HQ", "HD"][s.quality || 0];
     }).catch(() => { this.$("cdot").classList.remove("ok"); this.$("ctxt").textContent = "Home Assistant nicht erreichbar"; });
   }
 
@@ -317,6 +373,14 @@ class AppbotRileyPanel extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("[data-q]").forEach(b =>
       b.addEventListener("click", () => this.cmd("quality", { q: +b.dataset.q }).then(() => this._poll())));
+    // Querformat-Leisten: dieselben Funktionen wie die Knoepfe in der Mitte
+    this.shadowRoot.querySelectorAll("[data-proxy]").forEach(b =>
+      b.addEventListener("click", () => this.$(b.dataset.proxy).click()));
+    on("rq", () => this.cmd("quality", { q: ((this._st.quality || 0) + 1) % 3 }).then(() => this._poll()));
+    const full = this.$("rfull");
+    if (!document.fullscreenEnabled) full.hidden = true;
+    full.addEventListener("click", () => document.fullscreenElement
+      ? document.exitFullscreen().catch(() => {}) : this.requestFullscreen().catch(() => {}));
   }
 
   // ---------- Tastatur ----------
@@ -367,12 +431,14 @@ class AppbotRileyPanel extends HTMLElement {
   _wireTalk() {
     const t = this.$("talk");
     if (!window.isSecureContext) this.$("talkhint").textContent = "Sprechen braucht HTTPS (z. B. über deinen Fernzugang).";
-    t.addEventListener("pointerdown", e => { t.setPointerCapture(e.pointerId); this._talkStart(); });
-    t.addEventListener("pointerup", () => this._talkStop());
-    t.addEventListener("pointercancel", () => this._talkStop());
+    for (const b of [t, this.$("rtalk")]) {
+      b.addEventListener("pointerdown", e => { b.setPointerCapture(e.pointerId); this._talkStart(); });
+      b.addEventListener("pointerup", () => this._talkStop());
+      b.addEventListener("pointercancel", () => this._talkStop());
+    }
   }
   async _talkStart() {
-    if (this._talking) return; this._talking = true; this.$("talk").classList.add("held");
+    if (this._talking) return; this._talking = true; this.$("talk").classList.add("held"); this.$("rtalk").classList.add("held");
     try {
       this._mctx = this._mctx || new AudioContext(); await this._mctx.resume();
       this._mic = this._mic || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -389,7 +455,7 @@ class AppbotRileyPanel extends HTMLElement {
     } catch (err) { this.$("talkhint").textContent = "Mikrofon nicht verfügbar: " + err.message; this._talkStop(); }
   }
   _talkStop() {
-    if (!this._talking) return; this._talking = false; this.$("talk").classList.remove("held");
+    if (!this._talking) return; this._talking = false; this.$("talk").classList.remove("held"); this.$("rtalk").classList.remove("held");
     if (this._proc) { this._proc.disconnect(); this._proc = null; }
     this.cmd("talk", { on: false });
   }

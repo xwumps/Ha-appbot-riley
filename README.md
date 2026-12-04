@@ -18,6 +18,7 @@ VARRAM-Server, danach redet Home Assistant direkt mit dem Rover.
 | | |
 |---|---|
 | 🕹️ **Seitenleiste „Rover“** | Steuerung wie in der App: ein Joystick zum Fahren, einer für die Kamera |
+| 📱 **Querformat** | Handy/Tablet quer: Vollbild-Video, Joysticks darüber, Knöpfe am Rand – wie in der App |
 | 📹 **Live-Video** | ca. 8 Bilder/s in SD, HQ oder HD (640×360 · 960×540 · 1280×720) |
 | 🎥 **Kamera-Entität** | `camera.appbot_riley` – nutzbar wie eine Überwachungskamera |
 | 🔦 **Licht & Nachtsicht** | ein-/ausschalten |
