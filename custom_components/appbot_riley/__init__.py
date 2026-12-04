@@ -39,7 +39,7 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "www"), False)]
     )
-    for view in (StatusView, CmdView, StreamView, SnapshotView, AudioView, TalkView):
+    for view in (StatusView, UnlockView, CmdView, StreamView, SnapshotView, AudioView, TalkView):
         hass.http.register_view(view(hass))
     return True
 
@@ -91,13 +91,49 @@ class _Base(HomeAssistantView):
         self.hass = hass
 
 
+TOKEN_HEADER = "X-Rover-Token"
+
+
+def _unlocked(m: RoverManager, request) -> bool:
+    return m.token_ok(request.headers.get(TOKEN_HEADER))
+
+
 class StatusView(_Base):
     url = f"{API}/status"
     name = "api:appbot_riley:status"
 
     async def get(self, request):
         m = _mgr(self.hass)
-        return self.json(m.status() if m else {"connected": False})
+        if m is None:
+            return self.json({"connected": False})
+        s = m.status()
+        s["locked"] = m.panel_locked
+        s["unlocked"] = _unlocked(m, request)
+        return self.json(s)
+
+
+class UnlockView(_Base):
+    """Seitenleiste entsperren: Rover-Passwort -> Token fuer Steuerbefehle."""
+    url = f"{API}/unlock"
+    name = "api:appbot_riley:unlock"
+
+    async def post(self, request):
+        m = _mgr(self.hass)
+        if m is None:
+            return self.json({"ok": False, "err": "nicht eingerichtet"})
+        try:
+            q = await request.json()
+        except (ValueError, json.JSONDecodeError):
+            q = {}
+        if q.get("lock"):
+            m.lock(request.headers.get(TOKEN_HEADER))
+            return self.json({"ok": True})
+        r = m.unlock(str(q.get("password", "")))
+        if not r["ok"] and r.get("err") == "wrong":
+            await asyncio.sleep(1)          # Raten verlangsamen
+            user = request.get("hass_user")
+            _LOGGER.warning("Rover-Seitenleiste: falsches Passwort (Benutzer %s)", user.name if user else "?")
+        return self.json(r)
 
 
 class CmdView(_Base):
@@ -108,6 +144,8 @@ class CmdView(_Base):
         m = _mgr(self.hass)
         if m is None:
             return self.json({"ok": False, "err": "nicht eingerichtet"})
+        if not _unlocked(m, request):
+            return self.json({"ok": False, "err": "locked"}, status_code=403)
         try:
             q = await request.json()
         except (ValueError, json.JSONDecodeError):
@@ -121,6 +159,8 @@ class TalkView(_Base):
 
     async def post(self, request):
         m = _mgr(self.hass)
+        if m and not _unlocked(m, request):
+            return web.Response(status=403, text="gesperrt")
         body = await request.read()
         if m:
             m.talk(body[:8192])

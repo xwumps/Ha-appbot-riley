@@ -3,6 +3,7 @@
 // Rechter Joystick: Kamera hoch/runter (wie App: nur solange gehalten, Totzone 10 %).
 
 const API = "/api/appbot_riley";
+const TOK_KEY = "appbot_riley_token";   // Freischaltung gilt fuer diesen Browser-Tab
 
 const CSS = `
 :host{display:block;height:100%;background:#0e1116;color:#e6e9ef;
@@ -44,10 +45,26 @@ button.on small{color:inherit}
 .talk.held{background:var(--bad);border-color:var(--bad);color:#fff}
 .hint{color:var(--mut);font-size:12px;text-align:center}
 .dockhint{display:none;color:var(--warn);font-size:12px;text-align:center}
+.ctl{position:relative}
+.lock{position:absolute;inset:-4px;display:flex;align-items:center;justify-content:center;background:rgba(14,17,22,.72);
+  backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);border-radius:14px;z-index:5}
+.lock[hidden]{display:none}
+.lockbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(330px,92%);
+  display:flex;flex-direction:column;gap:10px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.lockico{font-size:34px;line-height:1}
+.locktitle{font-size:17px;font-weight:600}
+.lockbox input{background:#0e1116;color:#e6e9ef;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;
+  text-align:center;user-select:text;-webkit-user-select:text}
+.lockbox input:focus{outline:none;border-color:var(--acc)}
+.lockbox button{background:var(--acc);color:#001523;border-color:var(--acc);font-weight:600}
+.lockbox button:disabled{opacity:.6}
+.lockerr{color:var(--bad);font-size:13px;min-height:18px}
+.relock{padding:6px 10px;font-size:13px}
+.relock[hidden]{display:none}
 `;
 
 const HTML = `
-<div class="top"><ha-menu-button id="menu"></ha-menu-button><h1>Rover</h1></div>
+<div class="top"><ha-menu-button id="menu"></ha-menu-button><h1>Rover</h1><button class="relock" id="relock" hidden title="Steuerung wieder sperren">🔒 Sperren</button></div>
 <div class="wrap">
   <div class="video"><img id="v" alt="">
     <div class="hud">
@@ -57,6 +74,7 @@ const HTML = `
       <span class="chip" id="fps">– fps</span>
     </div>
   </div>
+  <div class="ctl">
   <div class="pad">
     <div class="card"><div class="lbl">Fahren</div><div class="joy" id="joy"><div class="knob" id="jk"></div></div>
       <div class="dockhint" id="dockhint">Auf der Station: links/rechts dreht die Station</div></div>
@@ -82,6 +100,17 @@ const HTML = `
     </div>
     <div class="card"><div class="lbl">Kamera</div><div class="cam" id="cam"><span class="arr" style="top:4px">▲</span><div class="knob" id="ck"></div><span class="arr" style="bottom:4px">▼</span></div></div>
   </div>
+  <div class="lock" id="lock" hidden>
+    <form class="lockbox" id="lockf" autocomplete="off">
+      <div class="lockico">🔒</div>
+      <div class="locktitle">Steuerung gesperrt</div>
+      <div class="hint">Rover-Passwort eingeben, um zu fahren und zu steuern.<br>Bild und Sensoren bleiben sichtbar.</div>
+      <input type="password" id="lockpw" placeholder="Rover-Passwort" autocomplete="current-password">
+      <button type="submit" id="lockbtn">Entsperren</button>
+      <div class="lockerr" id="lockerr"></div>
+    </form>
+  </div>
+  </div>
 </div>`;
 
 class AppbotRileyPanel extends HTMLElement {
@@ -91,6 +120,8 @@ class AppbotRileyPanel extends HTMLElement {
     this._jv = null; this._jt = null;      // Fahr-Joystick
     this._hw = null; this._ht = null;      // Kamera-Joystick
     this._kdir = null; this._kt = null; this._down = new Set();   // Tastatur
+    this._tok = sessionStorage.getItem(TOK_KEY) || "";            // Freischaltung der Steuerung
+    this._locked = false;
   }
 
   set hass(h) { this._hass = h; if (this._menu) this._menu.hass = h; if (!this._built && this.isConnected) this._build(); }
@@ -103,13 +134,15 @@ class AppbotRileyPanel extends HTMLElement {
   // ---------- Hilfen ----------
   $(id) { return this.shadowRoot.getElementById(id); }
   _fetch(path, init = {}) {
+    if (this._tok) init.headers = Object.assign({}, init.headers, { "X-Rover-Token": this._tok });
     if (this._hass.fetchWithAuth) return this._hass.fetchWithAuth(path, init);
     init.headers = Object.assign({}, init.headers, { Authorization: "Bearer " + this._hass.auth.data.access_token });
     return fetch(path, init);
   }
   cmd(c, o = {}) {
     return this._fetch(API + "/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.assign({ c }, o)) }).then(r => r.json()).catch(() => ({}));
+      body: JSON.stringify(Object.assign({ c }, o)) })
+      .then(r => { if (r.status === 403) { this._setLocked(true); return {}; } return r.json(); }).catch(() => ({}));
   }
   async _signed(path) {
     const r = await this._hass.callWS({ type: "auth/sign_path", path, expires: 6 * 3600 });
@@ -122,7 +155,7 @@ class AppbotRileyPanel extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${CSS}</style>${HTML}`;
     this._menu = this.$("menu"); this._menu.hass = this._hass; this._menu.narrow = this._narrow;
-    this._wireJoystick(); this._wireCamera(); this._wireButtons(); this._wireTalk();
+    this._wireJoystick(); this._wireCamera(); this._wireButtons(); this._wireTalk(); this._wireLock();
     this._onKeyDown = e => this._key(e, true); this._onKeyUp = e => this._key(e, false);
     this._onBlur = () => this._releaseAll();
     this._start();
@@ -158,6 +191,8 @@ class AppbotRileyPanel extends HTMLElement {
   _poll() {
     this._fetch(API + "/status").then(r => r.json()).then(s => {
       this._st = s;
+      this._setLocked(!!s.locked && !s.unlocked);
+      this.$("relock").hidden = !(s.locked && s.unlocked);
       this.$("cdot").classList.toggle("ok", !!s.connected);
       this.$("ctxt").textContent = s.connected ? "verbunden" : "keine Verbindung";
       if (s.battery_pct != null) {
@@ -173,6 +208,44 @@ class AppbotRileyPanel extends HTMLElement {
       this.$("alert").classList.toggle("on", !!s.alert);
       this.shadowRoot.querySelectorAll("[data-q]").forEach(b => b.classList.toggle("on", +b.dataset.q === s.quality));
     }).catch(() => { this.$("cdot").classList.remove("ok"); this.$("ctxt").textContent = "Home Assistant nicht erreichbar"; });
+  }
+
+  // ---------- Sperre (Rover-Passwort) ----------
+  _setLocked(v) {
+    if (v === this._locked) return;
+    this._locked = v;
+    this.$("lock").hidden = !v;
+    if (v) {
+      if (this._tok) { this._tok = ""; sessionStorage.removeItem(TOK_KEY); }
+      this._releaseAll(); this._talkStop();
+      if (this._st.listen) this._stopAudio();
+    }
+  }
+  _wireLock() {
+    const f = this.$("lockf"), pw = this.$("lockpw"), btn = this.$("lockbtn"), err = this.$("lockerr");
+    f.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!pw.value) { pw.focus(); return; }
+      btn.disabled = true; err.textContent = "";
+      try {
+        const r = await this._fetch(API + "/unlock", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: pw.value }) }).then(x => x.json());
+        if (r.ok) {
+          this._tok = r.token || ""; if (this._tok) sessionStorage.setItem(TOK_KEY, this._tok);
+          pw.value = ""; this._setLocked(false); this._poll();
+        } else if (r.err === "blocked") {
+          err.textContent = `Zu viele Versuche – bitte ${r.wait} s warten.`;
+        } else {
+          err.textContent = "Falsches Passwort."; pw.select();
+        }
+      } catch (x) { err.textContent = "Home Assistant nicht erreichbar."; }
+      btn.disabled = false;
+    });
+    this.$("relock").addEventListener("click", async () => {
+      await this._fetch(API + "/unlock", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lock: true }) }).catch(() => {});
+      this._setLocked(true); this.$("relock").hidden = true;
+    });
   }
 
   // ---------- Fahr-Joystick (wie App, Sample4Mixed$89) ----------
@@ -248,7 +321,7 @@ class AppbotRileyPanel extends HTMLElement {
 
   // ---------- Tastatur ----------
   _key(e, isDown) {
-    if (!this.isConnected || e.composedPath().some(n => n.tagName === "INPUT" || n.tagName === "TEXTAREA")) return;
+    if (!this.isConnected || this._locked || e.composedPath().some(n => n.tagName === "INPUT" || n.tagName === "TEXTAREA")) return;
     const k = e.key.toLowerCase();
     const map = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r" };
     if (map[k]) {

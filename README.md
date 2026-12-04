@@ -25,6 +25,7 @@ VARRAM-Server, danach redet Home Assistant direkt mit dem Rover.
 | 🔋 **Sensoren** | Akku %, Spannung, Ladestation, lädt, Verbindung, Anmeldung |
 | 🏠 **Ladestation** | andocken, abfahren, abbrechen |
 | 🔑 **Anmeldung mit Passwort** | wie in der App; Rover-Passwort auch änderbar |
+| 🔒 **Gesperrte Steuerung** | Seitenleiste fährt erst nach Eingabe des Rover-Passworts |
 | ⌨️ **Tastatur** | WASD/Pfeile, Q/E, L, Leertaste |
 
 ---
@@ -78,6 +79,13 @@ verschlüsseltes Anmeldepaket über den VARRAM-Server an den Rover, der Rover pr
 Sitzungs-Token. Gesteuert wird danach direkt im WLAN. Der Sensor **Anmeldung** zeigt das Ergebnis
 (angemeldet · falsches Passwort · falsche WLAN-Daten · Rover belegt).
 
+### 🔒 Seitenleiste gesperrt
+
+Ist ein Rover-Passwort eingetragen, fragt die Seitenleiste **„Rover“** danach, bevor man fahren oder
+steuern kann – so kann nicht jeder mit Home-Assistant-Zugang den Rover bewegen. Bild, Kamera-Entität und
+Sensoren bleiben ohne Passwort sichtbar. Die Freischaltung gilt für den Browser-Tab (höchstens 12 Stunden),
+oben rechts lässt sie sich mit **🔒 Sperren** sofort aufheben. Nach 5 falschen Versuchen ist 5 Minuten Pause.
+
 ### 🔁 Rover-Passwort ändern
 
 **Geräte & Dienste → Appbot Riley → Konfigurieren → „Neues Rover-Passwort“**.
@@ -91,12 +99,15 @@ Die Kennung gehört zu deinem Rover und ändert sich nie – du brauchst sie nur
 
 ### Einfach: der Helfer (ohne Wireshark)
 
-➡️ **[`tools/finde_kennung.py`](tools/finde_kennung.py)**
+[![Helfer herunterladen](https://img.shields.io/badge/⬇%20Helfer%20herunterladen-finde__kennung.zip-2ea44f?style=for-the-badge)](https://github.com/xwumps/Ha-appbot-riley/raw/main/tools/finde_kennung.zip)
 
-1. Handy und Rover über den **Windows-Hotspot** deines PCs laufen lassen.
-2. Das Skript als **Administrator** starten: `python tools/finde_kennung.py`
-3. Die Riley-App öffnen und mit dem Rover verbinden.
-4. Das Skript zeigt die 24-stellige Kennung zum Einfügen – und beendet sich. Es **hört nur mit, sendet nichts**.
+1. ZIP herunterladen und entpacken. Nötig ist [Python](https://www.python.org/downloads/) (3.10 oder neuer).
+2. Handy und Rover über den **Windows-Hotspot** deines PCs laufen lassen.
+3. **`Starten.bat`** doppelklicken (fragt nach Administratorrechten – die braucht das Mithören).
+4. Die Riley-App öffnen und mit dem Rover verbinden.
+5. Der Helfer zeigt die 24-stellige Kennung zum Einfügen – und beendet sich. Er **hört nur mit, sendet nichts**.
+
+<sub>Quellcode ansehen: [`tools/finde_kennung.py`](tools/finde_kennung.py)</sub>
 
 ### Von Hand: mit Wireshark
 

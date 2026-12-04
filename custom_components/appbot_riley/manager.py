@@ -6,7 +6,9 @@ thread-sicher an die Home-Assistant-Eventschleife gemeldet.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
+import secrets
 import threading
 import time
 
@@ -27,6 +29,11 @@ class RoverManager:
         self.login = login          # Geraete-Kennung (Bytes 0-11), ggf. altes Mitschnitt-Paket
         self.creds = creds          # (Rover-Passwort, WLAN-Name, WLAN-Passwort) -> Anmeldung wie die App
         self.login_state = "connecting" if creds else "recorded"
+        # Sperre der Seitenleiste: Steuerung nur nach Eingabe des Rover-Passworts
+        self.panel_pw = creds[0] if creds else None
+        self._tokens: dict[str, float] = {}       # Token -> Ablaufzeit (monotonic)
+        self._fails: list[float] = []             # Zeitpunkte falscher Eingaben
+        self._locked_until = 0.0
         self.rover: rover.Rover | None = None
         self.ip: str | None = None
         self.asm = FrameAssembler()
@@ -152,6 +159,45 @@ class RoverManager:
     def _wake(events):
         for ev in list(events):
             ev.set()
+
+    # ---------- Sperre der Seitenleiste ----------
+    TOKEN_TTL = 12 * 3600
+    MAX_FAILS, FAIL_WINDOW, LOCKOUT = 5, 300, 300
+
+    @property
+    def panel_locked(self) -> bool:
+        return bool(self.panel_pw)
+
+    def token_ok(self, tok: str | None) -> bool:
+        if not self.panel_pw:
+            return True
+        now = time.monotonic()
+        for k in [k for k, exp in self._tokens.items() if exp < now]:
+            del self._tokens[k]
+        return bool(tok) and tok in self._tokens
+
+    def unlock(self, password: str) -> dict:
+        """Passwort pruefen. Bei Erfolg ein Token, sonst Fehler (mit Sperre gegen Raten)."""
+        if not self.panel_pw:
+            return {"ok": True, "token": ""}
+        now = time.monotonic()
+        if now < self._locked_until:
+            return {"ok": False, "err": "blocked", "wait": int(self._locked_until - now) + 1}
+        if hmac.compare_digest(password.encode(), self.panel_pw.encode()):
+            self._fails.clear()
+            tok = secrets.token_urlsafe(24)
+            self._tokens[tok] = now + self.TOKEN_TTL
+            return {"ok": True, "token": tok}
+        self._fails = [f for f in self._fails if now - f < self.FAIL_WINDOW] + [now]
+        if len(self._fails) >= self.MAX_FAILS:
+            self._fails.clear()
+            self._locked_until = now + self.LOCKOUT
+            _LOGGER.warning("Rover-Seitenleiste: zu viele falsche Passwoerter, 5 Minuten gesperrt")
+            return {"ok": False, "err": "blocked", "wait": self.LOCKOUT}
+        return {"ok": False, "err": "wrong"}
+
+    def lock(self, tok: str | None):
+        self._tokens.pop(tok or "", None)
 
     def _set_login_state(self, s: str):
         if s != self.login_state:
