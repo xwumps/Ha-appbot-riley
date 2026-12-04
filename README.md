@@ -1,7 +1,7 @@
 # Appbot Riley Rover für Home Assistant
 
 Lokale Home-Assistant-Integration für den **Appbot Riley** Sicherheits-Rover von VARRAM
-(auch verkauft als 7links NX-4319 / HSR-2.nv). Ohne Cloud, direkt im WLAN über UDP.
+(auch verkauft als 7links NX-4319 / HSR-2.nv). Steuerung, Bild und Ton direkt im WLAN über UDP; nur die Anmeldung läuft wie in der App über den VARRAM-Server.
 
 ## Funktionen
 
@@ -17,6 +17,7 @@ Lokale Home-Assistant-Integration für den **Appbot Riley** Sicherheits-Rover vo
 - **Schalter**: Licht, Bewegungsalarm
 - **Knöpfe**: Zur Ladestation, Von Station abfahren, Andocken abbrechen, Aufstehen
 - **Auswahl**: Bildqualität
+- **Anmeldung** mit dem Rover-Passwort wie in der App, Passwort ändern über „Konfigurieren“
 
 ## Installation über den Marketplace
 
@@ -31,13 +32,24 @@ Manuell: den Ordner `custom_components/appbot_riley` nach `/config/custom_compon
 
 | Feld | Bedeutung |
 |---|---|
-| MAC-Adresse | MAC des Rovers (steht in der Router-Übersicht). Die IP wird darüber automatisch gefunden. |
-| Login-Paket (Hex) | Das erste Paket, das die Riley-App beim Verbinden an UDP-Port 12321 sendet (297 Byte). Es enthält Geräte-ID und Zugang des Rovers. |
-| IP-Adresse | Optional, falls die automatische Suche nicht klappt. |
+| MAC-Adresse | MAC des Rovers (steht in der Router-Übersicht). |
+| Geräte-Kennung (Hex) | Die ersten 12 Byte (24 Hex-Zeichen) eines Pakets der Riley-App an UDP-Port 12321, oder das ganze Paket. |
+| Rover-Passwort | Das Passwort, das du in der App beim Verbinden eingibst. |
+| WLAN-Name / WLAN-Passwort des Rovers | Das WLAN, in dem der Rover eingerichtet ist (der Rover prüft die ersten 10 Zeichen). |
+| IP-Adresse | Optional. Sonst kommt sie vom VARRAM-Server oder wird über die MAC gesucht. |
 
-**Login-Paket mitschneiden:** Handy und PC ins gleiche Netz, z. B. über einen Windows-Hotspot, und mit
-Wireshark den Verkehr zum Rover (`udp.port == 12321`) aufzeichnen, während die App verbindet. Das erste
-Paket mit Länge 297 als Hex kopieren. **Dieses Paket ist geheim** – es gehört zu deinem Rover, nicht ins Netz stellen.
+**Anmeldung wie die App:** Mit Passwort und WLAN-Daten meldet sich Home Assistant bei jedem Verbinden genau
+wie die Riley-App an: verschlüsseltes Anmeldepaket über den VARRAM-Server an den Rover, der Rover prüft und
+schickt ein neues Sitzungs-Token. Gesteuert wird danach direkt im WLAN. Der Sensor **Anmeldung** zeigt das
+Ergebnis (angemeldet, falsches Passwort, falsche WLAN-Daten, Rover belegt …).
+
+**Passwort ändern:** Einstellungen → Geräte & Dienste → Appbot Riley → **Konfigurieren** → „Neues Rover-Passwort“.
+Der Rover muss dabei verbunden sein. Das neue Passwort gilt danach auch in der App.
+
+**Geräte-Kennung mitschneiden:** Handy und PC ins gleiche Netz, z. B. über einen Windows-Hotspot, und mit
+Wireshark den Verkehr zum Rover (`udp.port == 12321`) aufzeichnen, während die App verbindet. Von einem Paket
+die ersten 12 Byte als Hex kopieren. **Kennung, Passwort und WLAN-Daten sind geheim** – nicht ins Netz stellen.
+Ohne Passwort funktioniert auch noch das alte Verfahren mit dem ganzen 297-Byte-Paket (Token aus dem Mitschnitt).
 
 Der Rover lässt sich immer nur von einer Stelle steuern: Die Riley-App sollte geschlossen sein, solange
 Home Assistant verbunden ist.
@@ -55,4 +67,6 @@ Home Assistant verbunden ist.
 - Byte 19: Andocken `0x80`, Abbrechen `0x40`, Abfahren `0x20`, Alarm `0x10`(+`0x08`), Bits 0–1 Bildqualität
 - Bytes 20–23: linke/rechte Kette (Vorzeichen-Betrag, 0–999)
 - Byte 24: Kopf (0 runter, 1 Stopp, 2 hoch), Licht `0x80`, Aufstehen `0x40`, Ton `0x20`, Sprechen `0x10`
+- Anmeldung: Typ `07 04` (272 Byte, SEED-verschlüsselt: Passwort, WLAN-Name/-Passwort) über `varram.codns.com:34780`, Antwort `03 07` mit Status und Token
+- Passwort ändern: TLV `02` mit 256 Byte neuem Passwort im Steuerpaket
 - Video: JPEG in 1024-Byte-Paketen, 256-Byte-Blöcke permutiert, die ersten 16 Byte je Block SEED-128-ECB

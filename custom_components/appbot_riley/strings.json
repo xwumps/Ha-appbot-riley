@@ -3,11 +3,43 @@
     "step": {
       "user": {
         "title": "Appbot Riley Rover",
-        "description": "MAC-Adresse des Rovers und sein Login-Paket (Hex, aus einem Mitschnitt der Riley-App). Die IP wird automatisch gefunden, kann aber fest vorgegeben werden.",
-        "data": {"mac": "MAC-Adresse", "login": "Login-Paket (Hex)", "host": "IP-Adresse (optional)"}
+        "description": "Geräte-Kennung: die ersten 12 Byte (24 Hex-Zeichen) eines Pakets der Riley-App an Port 12321, oder das ganze Paket. Mit Rover-Passwort und WLAN-Daten meldet sich Home Assistant wie die App an (über den VARRAM-Server) und holt sich bei jedem Verbinden ein neues Token. WLAN-Name und -Passwort sind die des Netzes, in dem der Rover eingerichtet ist (es zählen die ersten 10 Zeichen).",
+        "data": {
+          "mac": "MAC-Adresse",
+          "login": "Geräte-Kennung (Hex)",
+          "password": "Rover-Passwort",
+          "wifi_ssid": "WLAN-Name des Rovers",
+          "wifi_password": "WLAN-Passwort des Rovers",
+          "host": "IP-Adresse (optional)"
+        }
       }
     },
-    "error": {"invalid_mac": "Ungültige MAC-Adresse", "invalid_login": "Ungültiges Login-Paket"},
-    "abort": {"already_configured": "Dieser Rover ist schon eingerichtet."}
+    "error": {
+      "invalid_mac": "Ungültige MAC-Adresse",
+      "invalid_login": "Ungültige Geräte-Kennung",
+      "password_required": "Rover-Passwort fehlt"
+    },
+    "abort": {
+      "already_configured": "Dieser Rover ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Anmeldung und Passwort",
+        "description": "Anmeldedaten wie in der Riley-App. Ist das Rover-Passwort leer, nutzt Home Assistant das Token aus dem Mitschnitt. Unter „Neues Rover-Passwort“ kannst du das Passwort des Rovers ändern (der Rover muss verbunden sein). Danach gilt es auch in der App.",
+        "data": {
+          "password": "Rover-Passwort",
+          "wifi_ssid": "WLAN-Name des Rovers",
+          "wifi_password": "WLAN-Passwort des Rovers",
+          "new_password": "Neues Rover-Passwort (optional)"
+        }
+      }
+    },
+    "error": {
+      "password_required": "Zum Ändern muss das aktuelle Rover-Passwort eingetragen sein",
+      "invalid_new_password": "4–16 Zeichen, keine Leerzeichen oder Umlaute",
+      "not_connected": "Rover ist nicht verbunden"
+    }
   }
 }

@@ -20,7 +20,8 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
-from .const import API, CONF_HOST, CONF_LOGIN, CONF_MAC, DOMAIN, PANEL_URL, PANEL_VERSION, STATIC_URL
+from .const import (API, CONF_HOST, CONF_LOGIN, CONF_MAC, CONF_PASSWORD, CONF_WIFI_PASSWORD,
+                    CONF_WIFI_SSID, DOMAIN, PANEL_URL, PANEL_VERSION, STATIC_URL)
 from .manager import RoverManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,11 +45,15 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    mgr = RoverManager(hass.loop, entry.data[CONF_MAC], entry.data.get(CONF_HOST),
-                       bytes.fromhex(entry.data[CONF_LOGIN]))
+    d = entry.data
+    creds = None
+    if d.get(CONF_PASSWORD):    # Anmeldung wie die App, sonst altes Mitschnitt-Paket
+        creds = (d[CONF_PASSWORD], d.get(CONF_WIFI_SSID, ""), d.get(CONF_WIFI_PASSWORD, ""))
+    mgr = RoverManager(hass.loop, d[CONF_MAC], d.get(CONF_HOST), bytes.fromhex(d[CONF_LOGIN]), creds)
     hass.data[DOMAIN]["manager"] = mgr
     entry.runtime_data = mgr
     mgr.start()
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await panel_custom.async_register_panel(
         hass,
@@ -61,6 +66,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config={},
     )
     return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

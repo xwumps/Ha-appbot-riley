@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import PERCENTAGE, UnitOfElectricPotential
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfElectricPotential
 
 from . import rover
 from .entity import RoverEntity
@@ -15,7 +15,7 @@ DOCK = {"n": "frei", "d": "sucht Station", "D": "angedockt", "u": "faehrt ab",
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([BatterySensor(entry), VoltageSensor(entry), DockSensor(entry)])
+    async_add_entities([BatterySensor(entry), VoltageSensor(entry), DockSensor(entry), LoginSensor(entry)])
 
 
 class _Poll(RoverEntity, SensorEntity):
@@ -68,3 +68,29 @@ class DockSensor(_Poll):
     def native_value(self):
         d = (self.mgr.asm.status or {}).get("dock")
         return DOCK.get(d) if d else None
+
+
+LOGIN = {"ok": "angemeldet", "recorded": "Mitschnitt-Token", "connecting": "meldet an",
+         "wrong_password": "falsches Passwort", "wrong_wifi": "falsche WLAN-Daten",
+         "busy": "Rover belegt", "no_answer": "keine Antwort"}
+
+
+class LoginSensor(RoverEntity, SensorEntity):
+    """Ergebnis der Anmeldung am Rover (wie in der App)."""
+    _attr_name = "Anmeldung"
+    _attr_icon = "mdi:key-wireless"
+    _attr_should_poll = False
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(LOGIN.values())
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry):
+        super().__init__(entry, "login")
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def native_value(self):
+        return LOGIN.get(self.mgr.login_state)

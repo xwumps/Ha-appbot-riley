@@ -194,6 +194,7 @@ class Rover:
         self.talking = False
         self._pulse19 = 0; self._pulse19_until = 0.0    # Impuls-Befehle Byte 19
         self._standup_until = 0.0
+        self._newpw = b""; self._newpw_until = 0.0      # Passwort aendern (TLV 0x02)
         self._talk_buf = bytearray(); self._talk_lock = threading.Lock()
         self._run = False
         self._send_thread = None
@@ -219,6 +220,8 @@ class Rover:
         b24 = self._head & 0x03
         if self.light: b24 |= B24_LIGHT
         tlvs = b""
+        if now < self._newpw_until:              # App: "SendRTCP: F_PW_Change"
+            tlvs += _tlv(0x02, self._newpw)
         if now < self._standup_until:
             b24 |= B24_STANDUP; tlvs += _tlv(0x43)
         if self.listen or self.talking:
@@ -264,9 +267,9 @@ class Rover:
             self.last_reply = d
             self.last_rx = time.monotonic()
             self.reply_count += 1
-            if d[12:14] == b"":
+            if d[12:14] == b"\x03\x04":
                 self._echo = int.from_bytes(d[18:20], "little")
-            if d[12:14] == b"":          # App (BOT.H): nach jedem 2. Paket ein Steuerpaket
+            if d[12:14] == b"\x03\x04":          # App (BOT.H): nach jedem 2. Paket ein Steuerpaket
                 self._rx_ack += 1
                 if self._rx_ack >= self.ACK_EVERY:
                     self._rx_ack = 0
@@ -283,7 +286,8 @@ class Rover:
     # --- API ---
     def connect(self):
         for _ in range(3):
-            self.sock.sendto(self.login, self.addr)
+            # altes Mitschnitt-Paket wie bisher, sonst ein normales Steuerpaket mit dem Token
+            self.sock.sendto(self.login if len(self.login) > 40 else self._build(), self.addr)
             time.sleep(0.1)
         self._run = True
         self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
@@ -322,6 +326,11 @@ class Rover:
 
     # --- Funktionen aus der App ---
     def set_light(self, on: bool):   self.light = bool(on)
+    def change_password(self, new: str, secs=1.5):
+        """Neues Rover-Passwort setzen (256-Byte-Feld, wie die App)."""
+        self._newpw = new.encode()[:255].ljust(256, bytes(1))
+        self._newpw_until = time.monotonic() + secs
+
     def standup(self, secs=1.5):     self._standup_until = time.monotonic() + secs
     def _pulse(self, bits, secs=2.0):
         self._pulse19 = bits; self._pulse19_until = time.monotonic() + secs

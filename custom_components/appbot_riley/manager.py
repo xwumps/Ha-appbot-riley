@@ -11,6 +11,7 @@ import threading
 import time
 
 from . import rover
+from .login import LoginError, relay_login
 from .videodec import FrameAssembler
 
 _LOGGER = logging.getLogger(__name__)
@@ -18,11 +19,14 @@ AUDIO_KEEP = 64000  # Bytes Ton-Puffer (4 s bei 8000 Hz)
 
 
 class RoverManager:
-    def __init__(self, loop: asyncio.AbstractEventLoop, mac: str, host: str | None, login: bytes):
+    def __init__(self, loop: asyncio.AbstractEventLoop, mac: str, host: str | None, login: bytes,
+                 creds: tuple[str, str, str] | None = None):
         self.loop = loop
         self.mac = mac
         self.host = host or None
-        self.login = login
+        self.login = login          # Geraete-Kennung (Bytes 0-11), ggf. altes Mitschnitt-Paket
+        self.creds = creds          # (Rover-Passwort, WLAN-Name, WLAN-Passwort) -> Anmeldung wie die App
+        self.login_state = "connecting" if creds else "recorded"
         self.rover: rover.Rover | None = None
         self.ip: str | None = None
         self.asm = FrameAssembler()
@@ -71,13 +75,30 @@ class RoverManager:
     # ---------- Thread ----------
     def _loop(self):
         while not self._stop.is_set():
+            login, relay_ip = self.login, None
+            if self.creds:
+                try:
+                    token, relay_ip = relay_login(self.login[:12], *self.creds)
+                    login = self.login[:12] + bytes.fromhex("06aa0400") + token
+                    self._set_login_state("ok")
+                except LoginError as err:
+                    _LOGGER.warning("Anmeldung am Rover fehlgeschlagen: %s", err.code)
+                    self._set_login_state(err.code)
+                    wait = {"wrong_password": 300, "wrong_wifi": 300, "busy": 20}.get(err.code, 30)
+                    self._stop.wait(wait)
+                    continue
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.warning("Anmeldung am Rover fehlgeschlagen: %s", err)
+                    self._set_login_state("no_answer")
+                    self._stop.wait(30)
+                    continue
             try:
-                ip = self.host or rover.find_rover(self.mac, verbose=False)
+                ip = self.host or relay_ip or rover.find_rover(self.mac, verbose=False)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Rover nicht gefunden: %s", err)
                 self._stop.wait(10)
                 continue
-            r = rover.Rover(ip, self.login)
+            r = rover.Rover(ip, login)
             r.on_packet = self._on_packet
             r.on_audio = self._on_audio
             r.quality = self.quality
@@ -127,6 +148,19 @@ class RoverManager:
         for ev in list(events):
             ev.set()
 
+    def _set_login_state(self, s: str):
+        if s != self.login_state:
+            self.login_state = s
+            self._notify_listeners()
+
+    def change_password(self, new: str) -> bool:
+        """Neues Rover-Passwort senden. True, wenn eine Verbindung bestand."""
+        r = self.rover
+        if r is None or not self.connected:
+            return False
+        r.change_password(new)
+        return True
+
     def _notify_listeners(self):
         for cb in list(self.listeners):
             self.loop.call_soon_threadsafe(cb)
@@ -142,7 +176,7 @@ class RoverManager:
             "charging": s.get("charging"), "dock": s.get("dock"),
             "dock_text": rover.DOCK_STATES.get(s.get("dock"), s.get("dock")), "raw": s.get("raw"),
             "light": self.light, "listen": bool(r and r.listen), "talk": bool(r and r.talking),
-            "alert": self.alert, "quality": self.quality,
+            "alert": self.alert, "quality": self.quality, "login": self.login_state,
         }
 
     def command(self, c: str, q: dict) -> dict:

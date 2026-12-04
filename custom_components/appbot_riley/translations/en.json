@@ -3,11 +3,43 @@
     "step": {
       "user": {
         "title": "Appbot Riley Rover",
-        "description": "MAC address of the rover and its login packet (hex, from a capture of the Riley app). The IP is found automatically but can be set.",
-        "data": {"mac": "MAC address", "login": "Login packet (hex)", "host": "IP address (optional)"}
+        "description": "Device ID: the first 12 bytes (24 hex characters) of a Riley app packet to port 12321, or the whole packet. With the rover password and Wi-Fi data, Home Assistant logs in like the app (via the VARRAM server) and gets a fresh token on every connect. Wi-Fi name and password are those of the network the rover is set up in (first 10 characters count).",
+        "data": {
+          "mac": "MAC address",
+          "login": "Device ID (hex)",
+          "password": "Rover password",
+          "wifi_ssid": "Rover Wi-Fi name",
+          "wifi_password": "Rover Wi-Fi password",
+          "host": "IP address (optional)"
+        }
       }
     },
-    "error": {"invalid_mac": "Invalid MAC address", "invalid_login": "Invalid login packet"},
-    "abort": {"already_configured": "This rover is already configured."}
+    "error": {
+      "invalid_mac": "Invalid MAC address",
+      "invalid_login": "Invalid device ID",
+      "password_required": "Rover password missing"
+    },
+    "abort": {
+      "already_configured": "This rover is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Login and password",
+        "description": "Login data as in the Riley app. If the rover password is empty, the token from the recorded packet is used. Enter a new rover password to change it (the rover must be connected). It then applies to the app as well.",
+        "data": {
+          "password": "Rover password",
+          "wifi_ssid": "Rover Wi-Fi name",
+          "wifi_password": "Rover Wi-Fi password",
+          "new_password": "New rover password (optional)"
+        }
+      }
+    },
+    "error": {
+      "password_required": "Enter the current rover password first",
+      "invalid_new_password": "4–16 characters, no spaces or special letters",
+      "not_connected": "Rover is not connected"
+    }
   }
 }
