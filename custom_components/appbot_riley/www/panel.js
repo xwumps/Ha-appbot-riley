@@ -129,8 +129,7 @@ const HTML = `
     <button class="rb" data-proxy="stop" title="Stopp">■</button>
   </div>
   <div class="pad">
-    <div class="card"><div class="lbl">Fahren</div><div class="joy" id="joy"><div class="knob" id="jk"></div></div>
-      <div class="dockhint" id="dockhint">Auf der Station: links/rechts dreht die Station</div></div>
+    <div class="card"><div class="lbl">Kamera</div><div class="cam" id="cam"><span class="arr" style="top:4px">▲</span><div class="knob" id="ck"></div><span class="arr" style="bottom:4px">▼</span></div></div>
     <div class="mid card">
       <div class="grid">
         <button id="light">💡<small>Licht</small></button>
@@ -151,7 +150,8 @@ const HTML = `
       <button class="talk" id="talk">🎤 Halten zum Sprechen</button>
       <div class="hint" id="talkhint">Tastatur: WASD/Pfeile fahren · Q/E Kamera · L Licht · Leertaste sprechen</div>
     </div>
-    <div class="card"><div class="lbl">Kamera</div><div class="cam" id="cam"><span class="arr" style="top:4px">▲</span><div class="knob" id="ck"></div><span class="arr" style="bottom:4px">▼</span></div></div>
+    <div class="card"><div class="lbl">Fahren</div><div class="joy" id="joy"><div class="knob" id="jk"></div></div>
+      <div class="dockhint" id="dockhint">Auf der Station: links/rechts dreht die Station</div></div>
   </div>
   <div class="lock" id="lock" hidden>
     <form class="lockbox" id="lockf" autocomplete="off">
