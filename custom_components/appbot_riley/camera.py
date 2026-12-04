@@ -1,10 +1,14 @@
 """Kamera-Entitaet: Live-Bild des Rovers (MJPEG, ca. 8 Bilder/s)."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from homeassistant.components.camera import Camera
 
 from . import mjpeg_response
 from .entity import RoverEntity
+
+SCAN_INTERVAL = timedelta(seconds=5)   # Verfuegbarkeit regelmaessig pruefen
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -13,7 +17,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class RoverCamera(RoverEntity, Camera):
     _attr_name = None            # Entitaet heisst wie das Geraet: camera.appbot_riley
-    _attr_should_poll = False
+    _attr_should_poll = True
 
     def __init__(self, entry):
         RoverEntity.__init__(self, entry, "camera")

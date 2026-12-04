@@ -49,6 +49,7 @@ class RoverManager:
         self.drive_until = 0.0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._online = False
         self.listeners: list = []   # Callbacks bei Statusaenderung (Entitaeten)
 
     # ---------- Lebenszyklus ----------
@@ -122,9 +123,13 @@ class RoverManager:
             except Exception:  # noqa: BLE001
                 pass
             self.rover = None
+            self._online = False
             self._notify_listeners()
 
     def _on_packet(self, d: bytes):
+        if not self._online:            # erstes Paket einer Verbindung: Entitaeten sofort melden
+            self._online = True
+            self._notify_listeners()
         j = self.asm.feed(d)
         if j:
             self.jpg = j
