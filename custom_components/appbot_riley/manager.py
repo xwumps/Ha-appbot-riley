@@ -176,25 +176,50 @@ class RoverManager:
             del self._tokens[k]
         return bool(tok) and tok in self._tokens
 
-    def unlock(self, password: str) -> dict:
-        """Passwort pruefen. Bei Erfolg ein Token, sonst Fehler (mit Sperre gegen Raten)."""
-        if not self.panel_pw:
-            return {"ok": True, "token": ""}
+    def pw_wait(self) -> int:
+        """Sekunden, die nach zu vielen falschen Passwoertern noch gewartet werden muss (0 = frei)."""
+        rest = self._locked_until - time.monotonic()
+        return int(rest) + 1 if rest > 0 else 0
+
+    def pw_failed(self, where: str) -> bool:
+        """Falsches Passwort merken. True, wenn jetzt gesperrt wird (gilt fuer Seitenleiste und Dialog)."""
         now = time.monotonic()
-        if now < self._locked_until:
-            return {"ok": False, "err": "blocked", "wait": int(self._locked_until - now) + 1}
-        if hmac.compare_digest(password.encode(), self.panel_pw.encode()):
-            self._fails.clear()
-            tok = secrets.token_urlsafe(24)
-            self._tokens[tok] = now + self.TOKEN_TTL
-            return {"ok": True, "token": tok}
         self._fails = [f for f in self._fails if now - f < self.FAIL_WINDOW] + [now]
         if len(self._fails) >= self.MAX_FAILS:
             self._fails.clear()
             self._locked_until = now + self.LOCKOUT
-            _LOGGER.warning("Rover-Seitenleiste: zu viele falsche Passwoerter, 5 Minuten gesperrt")
+            _LOGGER.warning("Rover (%s): zu viele falsche Passwoerter, 5 Minuten gesperrt", where)
+            return True
+        return False
+
+    def unlock(self, password: str) -> dict:
+        """Passwort pruefen. Bei Erfolg ein Token, sonst Fehler (mit Sperre gegen Raten)."""
+        if not self.panel_pw:
+            return {"ok": True, "token": ""}
+        if self.pw_wait():
+            return {"ok": False, "err": "blocked", "wait": self.pw_wait()}
+        if hmac.compare_digest(password.encode(), self.panel_pw.encode()):
+            self._fails.clear()
+            tok = secrets.token_urlsafe(24)
+            self._tokens[tok] = time.monotonic() + self.TOKEN_TTL
+            return {"ok": True, "token": tok}
+        if self.pw_failed("Seitenleiste"):
             return {"ok": False, "err": "blocked", "wait": self.LOCKOUT}
         return {"ok": False, "err": "wrong"}
+
+    def verify_with_rover(self, password: str, ssid: str, wifi_pw: str) -> str:
+        """Passwort und WLAN-Daten vom Rover selbst pruefen lassen (blockierend, bis ~15 s).
+
+        "ok" auch dann, wenn der Rover gerade belegt ist: er prueft das Passwort trotzdem
+        und meldet nur zusaetzlich "belegt".
+        """
+        try:
+            relay_login(self.login[:12], password, ssid, wifi_pw, timeout=15)
+            return "ok"
+        except LoginError as err:
+            return "ok" if err.code == "busy" else err.code
+        except Exception:  # noqa: BLE001
+            return "no_answer"
 
     def lock(self, tok: str | None):
         self._tokens.pop(tok or "", None)

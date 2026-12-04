@@ -17,7 +17,10 @@
     "error": {
       "invalid_mac": "Ungültige MAC-Adresse",
       "invalid_login": "Ungültige Geräte-Kennung",
-      "password_required": "Rover-Passwort fehlt"
+      "password_required": "Rover-Passwort fehlt",
+      "wrong_password": "Der Rover lehnt das Passwort ab.",
+      "wrong_wifi": "Der Rover lehnt die WLAN-Daten ab (Name/Passwort des WLANs, in dem er hängt).",
+      "no_answer": "Keine Antwort vom Rover. Ist er eingeschaltet und online?"
     },
     "abort": {
       "already_configured": "Dieser Rover ist schon eingerichtet."
@@ -27,19 +30,22 @@
     "step": {
       "init": {
         "title": "Anmeldung und Passwort",
-        "description": "Anmeldedaten wie in der Riley-App. Ist das Rover-Passwort leer, nutzt Home Assistant das Token aus dem Mitschnitt. Unter „Neues Rover-Passwort“ kannst du das Passwort des Rovers ändern (der Rover muss verbunden sein). Danach gilt es auch in der App.",
+        "description": "Zum Ändern brauchst du das **aktuelle Rover-Passwort** – der Rover prüft es selbst. Leere Felder bleiben unverändert. Unter „Neues Rover-Passwort“ setzt du ein neues Passwort im Rover (er muss verbunden sein); es gilt danach auch in der App und für die Seitenleiste.",
         "data": {
-          "password": "Rover-Passwort",
+          "current_password": "Aktuelles Rover-Passwort",
           "wifi_ssid": "WLAN-Name des Rovers",
-          "wifi_password": "WLAN-Passwort des Rovers",
+          "wifi_password": "WLAN-Passwort des Rovers (leer = unverändert)",
           "new_password": "Neues Rover-Passwort (optional)"
         }
       }
     },
     "error": {
-      "password_required": "Zum Ändern muss das aktuelle Rover-Passwort eingetragen sein",
+      "wrong_password": "Falsches Passwort – der Rover lehnt es ab.",
+      "wrong_wifi": "Der Rover lehnt die WLAN-Daten ab.",
+      "no_answer": "Keine Antwort vom Rover. Ist er eingeschaltet und online?",
+      "blocked": "Zu viele falsche Versuche – bitte 5 Minuten warten.",
       "invalid_new_password": "4–16 Zeichen, keine Leerzeichen oder Umlaute",
-      "not_connected": "Rover ist nicht verbunden"
+      "not_connected": "Rover ist nicht verbunden – Passwort wurde nicht geändert."
     }
   }
 }

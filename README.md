@@ -91,6 +91,14 @@ oben rechts lässt sie sich mit **🔒 Sperren** sofort aufheben. Nach 5 falsche
 **Geräte & Dienste → Appbot Riley → Konfigurieren → „Neues Rover-Passwort“**.
 Der Rover muss dabei verbunden sein. Das neue Passwort gilt danach auch in der App.
 
+Jede Änderung in „Konfigurieren“ verlangt das **aktuelle Rover-Passwort**, und das prüft der **Rover selbst**.
+Wer es nicht kennt, kann es also auch nicht einfach ändern. Das gespeicherte Passwort wird nirgends angezeigt.
+Falsche Versuche zählen zusammen mit denen in der Seitenleiste (5 falsche = 5 Minuten Pause).
+
+> ℹ️ „Konfigurieren“ können nur Home-Assistant-**Admins** öffnen. Ganz abschotten lässt sich das Passwort
+> vor Admins trotzdem nicht: Home Assistant speichert die Zugangsdaten seiner Integrationen auf der eigenen
+> Festplatte, und wer Admin ist, kann dort hineinsehen. Gib die Admin-Rolle also nur Leuten, denen du traust.
+
 ---
 
 ## 🔎 Geräte-Kennung herausfinden

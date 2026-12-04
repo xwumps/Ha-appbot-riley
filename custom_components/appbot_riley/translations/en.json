@@ -17,7 +17,10 @@
     "error": {
       "invalid_mac": "Invalid MAC address",
       "invalid_login": "Invalid device ID",
-      "password_required": "Rover password missing"
+      "password_required": "Rover password missing",
+      "wrong_password": "The rover rejects this password.",
+      "wrong_wifi": "The rover rejects the Wi-Fi data (name/password of the network it is on).",
+      "no_answer": "No answer from the rover. Is it switched on and online?"
     },
     "abort": {
       "already_configured": "This rover is already configured."
@@ -27,19 +30,22 @@
     "step": {
       "init": {
         "title": "Login and password",
-        "description": "Login data as in the Riley app. If the rover password is empty, the token from the recorded packet is used. Enter a new rover password to change it (the rover must be connected). It then applies to the app as well.",
+        "description": "Any change needs the **current rover password** – the rover checks it itself. Empty fields stay unchanged. Enter a new rover password to change it in the rover (it must be connected); it then applies to the app and the sidebar too.",
         "data": {
-          "password": "Rover password",
+          "current_password": "Current rover password",
           "wifi_ssid": "Rover Wi-Fi name",
-          "wifi_password": "Rover Wi-Fi password",
+          "wifi_password": "Rover Wi-Fi password (empty = unchanged)",
           "new_password": "New rover password (optional)"
         }
       }
     },
     "error": {
-      "password_required": "Enter the current rover password first",
+      "wrong_password": "Wrong password – the rover rejects it.",
+      "wrong_wifi": "The rover rejects the Wi-Fi data.",
+      "no_answer": "No answer from the rover. Is it switched on and online?",
+      "blocked": "Too many wrong attempts – please wait 5 minutes.",
       "invalid_new_password": "4–16 characters, no spaces or special letters",
-      "not_connected": "Rover is not connected"
+      "not_connected": "Rover is not connected – password was not changed."
     }
   }
 }

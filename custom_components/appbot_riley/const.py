@@ -15,5 +15,6 @@ CONF_PASSWORD = "password"          # Rover-Passwort (wie in der App)
 CONF_WIFI_SSID = "wifi_ssid"        # WLAN, in dem der Rover eingerichtet ist
 CONF_WIFI_PASSWORD = "wifi_password"
 CONF_NEW_PASSWORD = "new_password"
+CONF_CURRENT_PASSWORD = "current_password"
 
 LOGIN_STATES = ["ok", "recorded", "wrong_password", "wrong_wifi", "busy", "no_answer", "connecting"]
