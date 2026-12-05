@@ -16,3 +16,29 @@ kopf:
           max: 3
           step: 0.05
           unit_of_measurement: s
+fahren:
+  fields:
+    richtung:
+      required: true
+      selector:
+        select:
+          options:
+            - "vor"
+            - "zurueck"
+            - "links"
+            - "rechts"
+    dauer:
+      default: 0.3
+      selector:
+        number:
+          min: 0.05
+          max: 1
+          step: 0.05
+          unit_of_measurement: s
+    tempo:
+      default: 999
+      selector:
+        number:
+          min: 100
+          max: 999
+          step: 1

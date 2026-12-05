@@ -28,6 +28,7 @@ VARRAM-Server, danach redet Home Assistant direkt mit dem Rover.
 | 🔑 **Anmeldung mit Passwort** | wie in der App; Rover-Passwort auch änderbar |
 | 🔒 **Gesperrte Steuerung** | Seitenleiste fährt erst nach Eingabe des Rover-Passworts |
 | 🤖 **Aktion `appbot_riley.kopf`** | Kopf hoch/runter für eine feste Zeit – für Automatisierungen |
+| 🤖 **Aktion `appbot_riley.fahren`** | Kurz vor/zurück fahren oder drehen (max. 1 s), hält danach sicher an |
 | ⌨️ **Tastatur** | WASD/Pfeile, Q/E, L, Leertaste |
 
 ---

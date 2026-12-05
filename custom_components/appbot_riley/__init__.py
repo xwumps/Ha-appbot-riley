@@ -56,6 +56,31 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
         vol.Required("richtung"): vol.In(["hoch", "runter", "stopp"]),
         vol.Optional("dauer", default=0.5): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=3.0)),
     }))
+
+    fahr_nr = {"n": 0}
+
+    async def _fahren(call: ServiceCall) -> None:
+        """Ein kurzes Stueck fahren und danach sicher anhalten. Der Aufruf kehrt erst nach dem
+        Stopp zurueck. Zusaetzlich greift der Totmann im Manager (stoppt spaetestens nach 1 s)."""
+        m = _mgr(hass)
+        if m is None or m.rover is None:
+            raise HomeAssistantError("Rover ist nicht verbunden")
+        v = call.data["tempo"]
+        l, r = {"vor": (v, v), "zurueck": (-v, -v), "links": (-v, v), "rechts": (v, -v)}[call.data["richtung"]]
+        dauer = call.data["dauer"]
+        fahr_nr["n"] += 1; nr = fahr_nr["n"]
+        m.command("drive", {"l": l, "r": r, "ms": dauer * 1000 + 150})
+        try:
+            await asyncio.sleep(dauer)
+        finally:
+            if fahr_nr["n"] == nr and m.rover is not None:
+                m.command("stop", {})
+
+    hass.services.async_register(DOMAIN, "fahren", _fahren, schema=vol.Schema({
+        vol.Required("richtung"): vol.In(["vor", "zurueck", "links", "rechts"]),
+        vol.Optional("dauer", default=0.3): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=1.0)),
+        vol.Optional("tempo", default=999): vol.All(vol.Coerce(int), vol.Range(min=100, max=999)),
+    }))
     return True
 
 

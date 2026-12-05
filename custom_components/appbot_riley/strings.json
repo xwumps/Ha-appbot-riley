@@ -62,6 +62,24 @@
           "description": "How long the motor runs (seconds)."
         }
       }
+    },
+    "fahren": {
+      "name": "Drive a short distance",
+      "description": "Drive the rover for a fixed short time, then stop. The call returns after the stop. Never longer than 1 second.",
+      "fields": {
+        "richtung": {
+          "name": "Direction",
+          "description": "vor (forward), zurueck (back), links (turn left) or rechts (turn right)"
+        },
+        "dauer": {
+          "name": "Duration",
+          "description": "How long the motors run (seconds, max. 1)."
+        },
+        "tempo": {
+          "name": "Speed",
+          "description": "Motor speed 100–999."
+        }
+      }
     }
   }
 }
