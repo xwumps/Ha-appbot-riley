@@ -47,5 +47,21 @@
       "invalid_new_password": "4–16 Zeichen, keine Leerzeichen oder Umlaute",
       "not_connected": "Rover ist nicht verbunden – Passwort wurde nicht geändert."
     }
+  },
+  "services": {
+    "kopf": {
+      "name": "Kopf bewegen",
+      "description": "Kopf des Rovers für eine feste Zeit hoch oder runter fahren. Danach stoppt der Motor von selbst.",
+      "fields": {
+        "richtung": {
+          "name": "Richtung",
+          "description": "hoch, runter oder stopp"
+        },
+        "dauer": {
+          "name": "Dauer",
+          "description": "Wie lange der Motor läuft (Sekunden)."
+        }
+      }
+    }
   }
 }

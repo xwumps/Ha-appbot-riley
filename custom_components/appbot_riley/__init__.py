@@ -11,13 +11,15 @@ import json
 import logging
 from pathlib import Path
 
+import voluptuous as vol
 from aiohttp import web
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from .const import (API, CONF_HOST, CONF_LOGIN, CONF_MAC, CONF_PASSWORD, CONF_WIFI_PASSWORD,
@@ -41,6 +43,19 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
     )
     for view in (StatusView, UnlockView, CmdView, StreamView, SnapshotView, AudioView, TalkView):
         hass.http.register_view(view(hass))
+
+    async def _kopf(call: ServiceCall) -> None:
+        """Kopf hoch/runter fuer eine feste Zeit (danach stoppt der Motor selbst)."""
+        m = _mgr(hass)
+        if m is None or m.rover is None:
+            raise HomeAssistantError("Rover ist nicht verbunden")
+        where = {"hoch": "up", "runter": "down", "stopp": "stop"}[call.data["richtung"]]
+        m.rover.head(where, call.data["dauer"])
+
+    hass.services.async_register(DOMAIN, "kopf", _kopf, schema=vol.Schema({
+        vol.Required("richtung"): vol.In(["hoch", "runter", "stopp"]),
+        vol.Optional("dauer", default=0.5): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=3.0)),
+    }))
     return True
 
 

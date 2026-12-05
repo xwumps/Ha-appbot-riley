@@ -47,5 +47,21 @@
       "invalid_new_password": "4–16 characters, no spaces or special letters",
       "not_connected": "Rover is not connected – password was not changed."
     }
+  },
+  "services": {
+    "kopf": {
+      "name": "Move head",
+      "description": "Tilt the rover's head up or down for a fixed time. The motor stops on its own afterwards.",
+      "fields": {
+        "richtung": {
+          "name": "Direction",
+          "description": "hoch (up), runter (down) or stopp (stop)"
+        },
+        "dauer": {
+          "name": "Duration",
+          "description": "How long the motor runs (seconds)."
+        }
+      }
+    }
   }
 }
